@@ -1,0 +1,13 @@
+{
+  "name": "optima-led-inventario",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/model.test.mjs tests/api.test.mjs",
+    "test:database": "node tests/database.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

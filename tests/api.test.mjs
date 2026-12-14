@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+globalThis.window={OPTIMA_CONFIG:{supabaseUrl:'https://test-project.supabase.co',supabaseKey:'sb_publishable_test'}};
+Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
+const {api}=await import('../api.js');
+let calls=[],responses=[];
+globalThis.fetch=async(url,options)=>{calls.push({url,...options});const r=responses.shift();if(r instanceof Error)throw r;if(!r)throw Error('Missing fixture');return new Response(JSON.stringify(r.body),{status:r.status||200});};
+const snapshot={version:1,role:'admin',products:[],locations:[],balances:[],moves:[]};
+const session={access_token:'access',refresh_token:'refresh',expires_in:3600,user:{email:'admin@example.test'}};
+test('login REST, sesión en memoria y carga con JWT',async()=>{responses=[{body:session},{body:snapshot}];await api.login('admin@example.test','test-password');const state=await api.load();assert.equal(state.role,'admin');assert.equal(api.role,'admin');assert.equal(calls[0].headers.apikey,'sb_publishable_test');assert.equal(calls[1].headers.Authorization,'Bearer access');});
+test('comando y lectura posterior preservan el identificador de operación',async()=>{calls=[];responses=[{body:{ok:true}},{body:snapshot}];await api.command({action:'move',id:'operation-1'});assert.equal(JSON.parse(calls[0].body).p.id,'operation-1');assert.ok(calls[1].url.endsWith('inventory_snapshot'));});
+test('rechazo SQL confirmado permite corregir el formulario',async()=>{responses=[{status:400,body:{message:'Stock insuficiente'}}];await assert.rejects(api.command({action:'move',id:'operation-2'}),e=>e.operationRejected===true&&/insuficiente/.test(e.message));});
+test('fallo de lectura después de guardar exige reintento idempotente',async()=>{responses=[{body:{ok:true}},{status:403,body:{message:'Cuenta deshabilitada'}}];await assert.rejects(api.command({action:'move',id:'operation-3'}),e=>e.operationRejected===false);});
+test('sin conexión no envía movimientos compartidos',async()=>{calls=[];Object.defineProperty(navigator,'onLine',{value:false,configurable:true});await assert.rejects(api.command({action:'move',id:'offline'}),/conexión/);assert.equal(calls.length,0);});
